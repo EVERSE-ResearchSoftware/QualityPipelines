@@ -171,7 +171,7 @@ class TestSummary(unittest.TestCase):
             mock_api = MagicMock()
             MockAPIClient.return_value = mock_api
             s.upload(dashverse_token="tok-123")
-            MockAPIClient.assert_called_once_with("tok-123")
+            MockAPIClient.assert_called_once_with("tok-123", None)
             mock_api.post.assert_called_once()
             payload = json.loads(mock_api.post.call_args[0][0])
             self.assertEqual(payload["@type"], "SoftwareQualityAssessment")
