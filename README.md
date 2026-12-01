@@ -53,6 +53,8 @@ Options:
     --help                Show this help message.
  ```
 
+Results are published to `https://api.dashverse.cloud` by default. To use a self-hosted DashVERSE instance, set `"dashverse_url"` in the configuration file or the `DASHVERSE_URL` environment variable, e.g. `http://localhost:3000`. The configuration file takes precedence.
+
 
 2) The GitHub Action to include in CI/CDs pipeline is available in [this repository](https://github.com/EVERSE-ResearchSoftware/resqui-github-action).
 
