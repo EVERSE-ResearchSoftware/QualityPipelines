@@ -54,6 +54,10 @@ class Configuration:
 
         self._warn_about_unknown_ids()
 
+    @property
+    def dashverse_url(self):
+        return self._cfg.get("dashverse_url")
+
     def _warn_about_unknown_ids(self):
         for indicator in self._cfg.get("indicators", []):
             indicator_id = indicator.get("@id")

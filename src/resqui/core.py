@@ -90,7 +90,9 @@ class Summary:
                     f"({self.branch_hash_or_tag}) run by resqui."
                 ),
                 "dateCreated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "license": {"@id": "https://creativecommons.org/publicdomain/zero/1.0/"},
+                "license": {
+                    "@id": "https://creativecommons.org/publicdomain/zero/1.0/"
+                },
                 "creator": {"@type": "schema:Person", "name": "Quality Pipeline"},
                 "assessedSoftware": {
                     "@type": "schema:SoftwareApplication",
@@ -108,6 +110,6 @@ class Summary:
         with open(filename, "w") as f:
             f.write(self.to_json())
 
-    def upload(self, dashverse_token=None):
-        api = APIClient(dashverse_token)
+    def upload(self, dashverse_token=None, dashverse_url=None):
+        api = APIClient(dashverse_token, dashverse_url)
         api.post(self.to_json())

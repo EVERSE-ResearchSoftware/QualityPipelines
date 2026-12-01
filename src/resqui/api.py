@@ -2,13 +2,17 @@
 
 import http.client
 import os
+from urllib.parse import urlsplit
 from resqui.version import version
+
+DEFAULT_ENDPOINT_URL = "https://api.dashverse.cloud"
 
 
 class APIClient:
-    endpoint_url = "api.dashverse.cloud"
-
-    def __init__(self, bearer_token=None):
+    def __init__(self, bearer_token=None, endpoint_url=None):
+        if endpoint_url is None:
+            endpoint_url = os.environ.get("DASHVERSE_URL", DEFAULT_ENDPOINT_URL)
+        self.endpoint_url = endpoint_url
         if bearer_token is None:
             bearer_token = os.environ.get("DASHVERSE_TOKEN")
         if bearer_token is None or bearer_token == "":
@@ -23,8 +27,14 @@ class APIClient:
         }
 
     def post(self, payload):
-        conn = http.client.HTTPSConnection(self.endpoint_url)
-        conn.request("POST", "/assessment", payload, self.headers)
+        url = urlsplit(self.endpoint_url)
+        if url.scheme == "http":
+            conn = http.client.HTTPConnection(url.netloc)
+        else:
+            conn = http.client.HTTPSConnection(url.netloc)
+        conn.request(
+            "POST", url.path.rstrip("/") + "/assessment", payload, self.headers
+        )
         res = conn.getresponse()
         status = res.status
         reason = res.reason
