@@ -19,11 +19,11 @@
   "codeRepository": "https://github.com/EVERSE-ResearchSoftware/QualityPipelines",
   "issueTracker": "https://github.com/EVERSE-ResearchSoftware/QualityPipelines/issues",
   "license": "https://spdx.org/licenses/MIT",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "programmingLanguage": [
     {
       "@type": "ComputerLanguage",
-      "name": "Python",
+      "name": "Python3",
       "url": "https://www.python.org/"
     }
   ],
