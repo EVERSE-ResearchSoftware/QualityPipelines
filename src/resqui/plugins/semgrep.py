@@ -50,7 +50,7 @@ class Semgrep(IndicatorPlugin):
                     ["git", "clone", url, workspace.local_path],
                     check=True,
                     stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL
                 )
             except subprocess.CalledProcessError as e:
                 print(f"Error cloning {url}: {e}")
@@ -68,14 +68,57 @@ class Semgrep(IndicatorPlugin):
                 report = json.load(f)
 
             evidence = ""
+            impact = []
+            likelihood = []
+            confidence = []
+
             results = report.get('results', [])
             for result in results:
                 extra = result.get('extra')
-                if extra and extra.get('severity') == 'CRITICAL':
+                if extra and extra.get('severity') in ['CRITICAL', 'HIGH', 'ERROR']:
                     evidence = evidence + extra.get('message', '') + "\n"
+                    metadata = extra.get('metadata')
+                    if metadata:
+                        impact.append(metadata.get('impact'))
+                        likelihood.append(metadata.get('likelihood'))
+                        confidence.append(metadata.get('confidence'))
+
+            # add 'impact', 'likehood' and 'confidence' metadata into the raw_value
+            if evidence:
+
+                if "HIGH" in impact:
+                    raw_value = "impact: HIGH"
+                elif "MEDIUM" in impact:
+                    raw_value = "impact: MEDIUM"
+                elif "LOW" in impact:
+                    raw_value = "impact: LOW"
+                else:
+                    raw_value = "impact: UNKNOWN"
+
+                if "HIGH" in likelihood:
+                    raw_value = raw_value + ", likelihood: HIGH"
+                elif "MEDIUM" in likelihood:
+                    raw_value = raw_value + ", likelihood: MEDIUM"
+                elif "LOW" in likelihood:
+                    raw_value = raw_value + ", likelihood: LOW"
+                else:
+                    raw_value = raw_value + ", likelihood: UNKNOWN"
+
+                if "HIGH" in confidence:
+                    raw_value = raw_value + ", confidence: HIGH"
+                elif "MEDIUM" in confidence:
+                    raw_value = raw_value + ", confidence: MEDIUM"
+                elif "LOW" in confidence:
+                    raw_value = raw_value + ", confidence: LOW"
+                else:
+                    raw_value = raw_value + ", confidence: UNKNOWN"
+
+                check_res.raw_value = raw_value
 
             check_res.success = not evidence
             check_res.output = str(not evidence).lower()
             check_res.evidence = evidence
+
+            check_res.threshold = "100"
 
         return check_res
