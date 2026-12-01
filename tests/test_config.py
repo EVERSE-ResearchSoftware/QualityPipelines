@@ -109,3 +109,17 @@ class TestConfigurationVocabularyValidation(unittest.TestCase):
             if call.args and "Warning" in call.args[0]
         ]
         self.assertEqual(warnings, [])
+
+
+class TestConfigurationDashverseURL(unittest.TestCase):
+    def test_default_is_none(self):
+        with patch("builtins.print"):
+            cfg = Configuration()
+        self.assertIsNone(cfg.dashverse_url)
+
+    def test_from_file(self):
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+            json.dump({"indicators": [], "dashverse_url": "http://localhost:3000"}, f)
+        with patch("builtins.print"):
+            cfg = Configuration(filepath=f.name)
+        self.assertEqual(cfg.dashverse_url, "http://localhost:3000")
