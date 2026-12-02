@@ -55,12 +55,23 @@ class OEBFAIR(IndicatorPlugin):
             f"{tempdir}:/oebfair/oebfair_output"
         ]
 
-        _ = self.executor.run(["--repo", url, "-t", f"{self.context.github_token}"], run_args=run_args)
+        run_result = self.executor.run(
+            ["--repo", url, "-t", f"{self.context.github_token}"],
+            run_args=run_args,
+        )
 
         assessment_filename = "oebfair_assessment.json"
         assessment_fpath = os.path.join(tempdir, assessment_filename)
         if not os.path.isfile(assessment_fpath):
-            msg = f"Error: OEBFAIR did not generate the expected assessment file named '{assessment_fpath}'"
+            details = (
+                f"Return code: {run_result.returncode}\n"
+                f"STDOUT:\n{(run_result.stdout or '').strip()}\n"
+                f"STDERR:\n{(run_result.stderr or '').strip()}"
+            )
+            msg = (
+                f"Error: OEBFAIR did not generate the expected assessment "
+                f"file named '{assessment_fpath}'\n{details}"
+            )
             raise FileNotFoundError(msg)
 
         with open(assessment_fpath) as f:
