@@ -78,12 +78,18 @@ class OpenSSFScorecard(IndicatorPlugin):
 
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, check=True)
-            if r.stdout:
-                out = json.loads(r.stdout)
-                self._cache[cache_key] = out
-                return out
-            else:
-                raise ValueError("No output received from Scorecard.")
+
+            if not r.stdout.strip():
+                details = (r.stderr or "").strip()
+                message = "No output received from Scorecard."
+                if details:
+                    message += f"\nScorecard stderr:\n{details}"
+                raise ValueError(message)
+            
+            out = json.loads(r.stdout)
+            self._cache[cache_key] = out
+            return out
+            
         except subprocess.CalledProcessError as e:
             print("Scorecard error output:")
             print(e.stderr)
