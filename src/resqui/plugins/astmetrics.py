@@ -64,6 +64,7 @@ class ASTMetrics(IndicatorPlugin):
                 output="indeterminate",
                 evidence="No files were analyzed by ast-metrics.",
                 success=True,
+                threshold = MIN_MAINTAINABILITY_INDEX
             )
         # averageMIwoc (not averageMI): the everse formula has 3 factors (Halstead,
         # complexity, LOC), no comment bonus. It seems to match the description 
