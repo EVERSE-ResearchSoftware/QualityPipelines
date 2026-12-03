@@ -3,7 +3,7 @@ import os
 import shutil
 import tempfile
 
-from resqui.plugins.base import IndicatorPlugin
+from resqui.plugins.base import IndicatorPlugin, PluginRateLimitError
 from resqui.executors import DockerExecutor
 from resqui.core import CheckResult
 from resqui.workspace import create_workspace
@@ -98,10 +98,21 @@ class RSFC(IndicatorPlugin):
                 
             if self.context.github_token:
                 command += ["-t", self.context.github_token]
-            _ = self.executor.run(command, run_args=run_args)
+                
+            proc = self.executor.run(command, run_args=run_args)
 
             if not os.path.isfile(assessment_fpath):
-                msg = f"Error: RSFC did not generate the expected assessment file named '{assessment_filename}'"
+                output = f"{proc.stdout}\n{proc.stderr}"
+                if "rate limit exceeded" in output.lower():
+                    raise PluginRateLimitError(
+                        "RSFC could not run because the GitHub API rate limit "
+                        "was reached. Provide a GitHub token to continue."
+                    )
+                msg = (
+                    f"Error: RSFC did not generate the expected assessment file "
+                    f"named '{assessment_filename}'.\n"
+                    f"stderr:\n{proc.stderr}"
+                )
                 raise FileNotFoundError(msg)
 
             with open(assessment_fpath) as f:

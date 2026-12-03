@@ -1,4 +1,4 @@
-from .base import IndicatorPlugin, PluginInitError
+from .base import IndicatorPlugin, PluginInitError, PluginRateLimitError
 
 from .cffconvert import CFFConvert
 from .howfairis import HowFairIs
@@ -19,6 +19,7 @@ from .scancodetoolkit import ScanCodeToolkit
 __all__ = [
     "IndicatorPlugin",
     "PluginInitError",
+    "PluginRateLimitError",
     "CFFConvert",
     "HowFairIs",
     "Gitleaks",
