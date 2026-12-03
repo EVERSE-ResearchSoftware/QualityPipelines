@@ -1,0 +1,9 @@
+{
+  "indicators": [
+    {
+      "name": "has_no_linting_issues",
+      "plugin": "SuperLinter",
+      "@id": "https://w3id.org/everse/i/indicators/has_no_linting_issues"
+    }
+  ]
+}

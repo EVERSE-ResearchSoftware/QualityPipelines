@@ -186,13 +186,13 @@ def resqui():
                 "-e",
                 f"{branch_hash_or_tag}^{{commit}}",
             )
-            
+
             software_version = gitinspector.git(
-            "describe",
-            "--tags",
-            "--always",
-            branch_hash_or_tag,
-        )
+                "describe",
+                "--tags",
+                "--always",
+                branch_hash_or_tag,
+            )
 
     except subprocess.CalledProcessError as exc:
         raise ValueError(
@@ -239,7 +239,11 @@ def resqui():
                 with Spinner(print_time=False):
                     try:
                         plugin_instances[plugin_class_name] = plugin_class(context)
-                    except (ExecutorInitError, PluginInitError, subprocess.CalledProcessError) as e:
+                    except (
+                        ExecutorInitError,
+                        PluginInitError,
+                        subprocess.CalledProcessError,
+                    ) as e:
                         print(f"⚠️  {e} (skipping its indicators)")
                         continue
 
@@ -273,16 +277,17 @@ def resqui():
         print("Publishing summary ", end="")
         sys.stdout.flush()
         try:
-            summary.upload(context.dashverse_token)
+            summary.upload(context.dashverse_token, configuration.dashverse_url)
         except (RuntimeError, ValueError) as e:
             print(f"\033[91m✖\033[0m {e}")
         else:
             print("\033[92m✔\033[0m")
-    
+
     finally:
         somef_cache_dir = getattr(context, "somef_cache_dir", None)
         if somef_cache_dir:
             shutil.rmtree(somef_cache_dir, ignore_errors=True)
+
 
 def print_indicator_plugins():
     """
