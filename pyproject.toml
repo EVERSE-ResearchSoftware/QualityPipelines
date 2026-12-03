@@ -50,3 +50,15 @@ Homepage = "https://github.com/EVERSE-ResearchSoftware/QualityPipelines"
 
 [tool.setuptools_scm]
 write_to = "src/resqui/version.py"
+
+[tool.setuptools]
+packages = [
+    "resqui",
+    "resqui.plugins",
+    "resqui.executors",
+    "resqui.configurations",
+]
+package-dir = {"" = "src", "resqui.configurations" = "configurations"}
+
+[tool.setuptools.package-data]
+"resqui.configurations" = ["**/*.json", "**/*.md"]

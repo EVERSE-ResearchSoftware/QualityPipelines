@@ -39,19 +39,43 @@ $ resqui -h
 Usage:
     resqui [options]
     resqui indicators
+    resqui -C list
+    resqui -C detail <name>
 
 Options:
-    -u <repository_url>   URL of the repository to be analyzed (GitHub URLs, Zenodo DOIs and URLs accepted). If omitted, resqui reads the remote repository URL from the current working directory's `.git` metadata.
-    -c <config_file>      Path to the configuration file.
-    -o <output_file>       Path to the JSON output file [default: resqui_summary.json].
-    --md <markdown_report> Path to a Markdown report to also generate from the JSON output.
-    -t <github_token>     GitHub API token.
-    -d <dashverse_token>  DashVerse API token.
-    -b <branch>           The Git branch to be checked.
-    -v                    Verbose output.
-    --version             Show the version of the script.
-    --help                Show this help message.
+    -u <repository_url>     URL of the repository to be analyzed (GitHub URLs, Zenodo DOIs and URLs accepted). If omitted, resqui reads the remote repository URL from the current working directory's `.git` metadata.
+    -c <config_file>        Path to the configuration file.
+    -C <config_name>, --config-name <config_name>
+                            Name of a bundled configuration (e.g. smp-escience-low).
+    -o <output_file>        Path to the JSON output file [default: resqui_summary.json].
+    --md <markdown_report>  Path to a Markdown report to also generate from the JSON output.
+    -t <github_token>       GitHub API token.
+    -d <dashverse_token>    DashVerse API token.
+    -b <branch>             The Git branch to be checked.
+    -v                      Verbose output.
+    --version               Show the version of the script.
+    --help                  Show this help message.
  ```
+
+
+`-c` still expects a path to a configuration file. To use a configuration
+bundled with the package, use `-C` or `--config-name` with its name:
+
+```bash
+resqui -C smp-escience-low
+resqui --config-name basic
+```
+The name can be specified with or without the .json extension, and a path relative to configurations/ is also accepted.
+
+
+To list the bundled configurations and inspect the indicators of one of them:
+
+```bash
+resqui -C list
+resqui -C detail smp-escience-low
+```
+
+`-C list` prints the available configuration names, and `-C detail NAME` prints the indicators and plugins used by that configuration. The names shown by -C list can be passed directly to -C or --config-name.
 
 Results are published to `https://api.dashverse.cloud` by default. To use a self-hosted DashVERSE instance, set `"dashverse_url"` in the configuration file or the `DASHVERSE_URL` environment variable, e.g. `http://localhost:3000`. The configuration file takes precedence.
 

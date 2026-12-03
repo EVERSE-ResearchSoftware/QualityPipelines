@@ -2,10 +2,14 @@
 Usage:
     resqui [options]
     resqui indicators
+    resqui -C list
+    resqui -C detail <name>
 
 Options:
     -u <repository_url>   URL of the repository to be analyzed (GitHub URLs, Zenodo DOIs and URLs accepted).
     -c <config_file>      Path to the configuration file.
+    -C <config_name>, --config-name <config_name>
+                           Name of a bundled configuration (e.g. smp-escience-low).
     -o <output_file>       Path to the JSON output file [default: resqui_summary.json].
     --md <markdown_report> Path to a Markdown report to also generate from the JSON output.
     -t <github_token>     GitHub API token.
@@ -28,7 +32,7 @@ import tempfile
 
 from resqui.core import Context, Summary
 from resqui.markdown_report import convert as json_to_markdown
-from resqui.config import Configuration
+from resqui.config import Configuration, list_bundled_configurations, load_bundled_configuration
 from resqui.tools import (
     indented,
     is_zenodo_url,
@@ -130,6 +134,29 @@ class GitInspector:
         return os.path.isdir(os.path.join(self.path, ".git"))
 
 
+def print_bundled_configurations():
+    print("Available bundled configurations:")
+    for name in list_bundled_configurations():
+        print(f"  {name}")
+
+
+def print_configuration_detail(name):
+    cfg = load_bundled_configuration(name)
+    indicators = cfg.get("indicators", [])
+
+    print(f"Configuration: {name}")
+    print("Indicators:")
+    if not indicators:
+        print("  (none)")
+        return
+
+    for indicator in indicators:
+        print(
+            f"  - {indicator.get('name')} "
+            f"({indicator.get('plugin')})"
+        )
+
+
 def resqui():
     args = docopt(__doc__, version=__version__)
 
@@ -137,7 +164,40 @@ def resqui():
         print_indicator_plugins()
         exit(0)
 
-    configuration = Configuration(args["-c"])
+    config_name = args["--config-name"]
+
+    if config_name in ("list", "detail"):
+        if args["-c"] is not None:
+            print("Error: use either -c <path> or -C/--config-name, not both.")
+            exit(1)
+
+        if config_name == "list":
+            try:
+                print_bundled_configurations()
+            except FileNotFoundError as e:
+                print(f"Error: {e}")
+                exit(1)
+            exit(0)
+
+        name = args.get("<name>")
+        if not name:
+            print("Error: -C detail requires a configuration name.")
+            exit(1)
+
+        try:
+            print_configuration_detail(name)
+        except FileNotFoundError as e:
+            print(f"Error: {e}")
+            exit(1)
+
+        exit(0)
+
+    try:
+        configuration = Configuration(args["-c"], args["--config-name"])
+    except (FileNotFoundError, ValueError) as e:
+        print(f"Error: {e}")
+        exit(1)
+        
     output_file = args["-o"]
     markdown_report = args["--md"]
     url = args["-u"]
