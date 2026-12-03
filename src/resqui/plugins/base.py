@@ -3,6 +3,10 @@ class PluginInitError(Exception):
 
     pass
 
+class PluginRateLimitError(Exception):
+    """Thrown if a plugin fails to assess its indicators due to rate limit issues"""
+    
+    pass
 
 class IndicatorPlugin:
     """Skeleton for an Indicator Plugin"""

@@ -38,7 +38,7 @@ from resqui.tools import (
     zenodo_url_to_git,
     is_commit_hash,
 )
-from resqui.plugins import IndicatorPlugin, PluginInitError
+from resqui.plugins import IndicatorPlugin, PluginInitError, PluginRateLimitError
 from resqui.executors import ExecutorInitError
 from resqui.docopt import docopt
 from resqui.version import __version__
@@ -249,7 +249,7 @@ def resqui():
             try:
                 with Spinner():
                     results = getattr(plugin_instance, plugin_method)(url, branch_hash_or_tag)
-            except (subprocess.CalledProcessError, FileNotFoundError, ValueError) as e:
+            except (subprocess.CalledProcessError, FileNotFoundError, ValueError, PluginRateLimitError) as e:
                 print(f"\033[91m✖\033[0m {type(e).__name__}: {e}")
                 continue
 
