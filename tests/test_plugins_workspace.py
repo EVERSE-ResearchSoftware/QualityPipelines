@@ -432,7 +432,7 @@ class TestRsmetacheckIndicatorMappings(unittest.TestCase):
 
         self.assertFalse(result)
         self.assertEqual(result.status_id, "schema:FailedActionStatus")
-        self.assertEqual(result.output, "error")
+        self.assertEqual(result.output, "indeterminate")
         self.assertIn("P017", result.evidence)
         self.assertIn("W002", result.evidence)
 
@@ -503,7 +503,7 @@ class TestScanCodeToolkitIndicatorMappings(unittest.TestCase):
 
         self.assertFalse(result)
         self.assertEqual(result.status_id, "schema:FailedActionStatus")
-        self.assertEqual(result.output, "error")
+        self.assertEqual(result.output, "indeterminate")
 
     # "software_has_license_for_file_types" indicators tests
     def test_file_types_passes_when_every_file_is_licensed(self):
@@ -573,7 +573,7 @@ class TestScanCodeToolkitIndicatorMappings(unittest.TestCase):
 
             self.assertFalse(result)
             self.assertEqual(result.status_id, "schema:FailedActionStatus")
-            self.assertEqual(result.output, "error")
+            self.assertEqual(result.output, "indeterminate")
             self.assertEqual(result.evidence, "Could not clone the repository.")
 
 
@@ -647,7 +647,7 @@ class TestScanCodeToolkitExecute(unittest.TestCase):
 
         [result] = self._run(self._plugin(), fake_run, ["software_has_license"])
 
-        self.assertEqual(result.output, "error")
+        self.assertEqual(result.output, "indeterminate")
         self.assertIn("Could not clone", result.evidence)
 
     def test_missing_report_is_reported_as_error(self):
@@ -658,7 +658,7 @@ class TestScanCodeToolkitExecute(unittest.TestCase):
 
         [result] = self._run(self._plugin(), fake_run, ["software_has_license"])
 
-        self.assertEqual(result.output, "error")
+        self.assertEqual(result.output, "indeterminate")
         self.assertIn("did not produce a report", result.evidence)
         self.assertIn("scancode crashed", result.evidence)
 
