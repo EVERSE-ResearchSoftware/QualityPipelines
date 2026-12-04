@@ -97,10 +97,19 @@ class RSFC(IndicatorPlugin):
                 command = ["--local", project_container_path]
             else:
                 command = ["--repo", url]
-            if self.context.github_token:
+            # RSFC 0.2.0 rejects remote-only options (-b, -v, -t) together
+            # with --local, so only forward the token in remote mode.
+            if self.context.github_token and self.context.local_path is None:
                 command += ["-t", self.context.github_token]
 
-            _ = self.executor.run(command, run_args=run_args)
+            result = self.executor.run(command, run_args=run_args)
+            if getattr(result, "returncode", 0) != 0:
+                stderr = (getattr(result, "stderr", "") or "").strip()
+                stdout = (getattr(result, "stdout", "") or "").strip()
+                details = stderr or stdout or "no output"
+                raise ValueError(
+                    f"RSFC failed with exit code {result.returncode}: {details}"
+                )
 
             # RSFC may write the assessment file either at the workspace root,
             # inside an `rsfc_output` directory, or directly in the mounted
@@ -188,7 +197,10 @@ class RSFC(IndicatorPlugin):
 
     def _check_result(self, report, check_id) -> CheckResult:
         """Helper common method to check if check has been validated in RSFC output"""
-        if check_id in self.local_mode_unsupported_checks:
+        if (
+            self.context.local_path is not None
+            and check_id in self.local_mode_unsupported_checks
+        ):
             # if requested check is not supported in local mode, return a skipped result
             return self._skipped_check_result(check_id)
 
