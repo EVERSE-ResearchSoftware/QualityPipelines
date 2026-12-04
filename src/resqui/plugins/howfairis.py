@@ -87,7 +87,7 @@ class HowFairIs(IndicatorPlugin):
             return CheckResult(
                 process=process,
                 status_id="schema:FailedActionStatus",
-                output="error",
+                output="indeterminate",
                 evidence=(
                     "HowFairIs did not return JSON.\n"
                     f"Return code: {getattr(result, 'returncode', 'unknown')}\n"
@@ -102,7 +102,7 @@ class HowFairIs(IndicatorPlugin):
             return CheckResult(
                 process=process,
                 status_id="schema:FailedActionStatus",
-                output="error",
+                output="indeterminate",
                 evidence=(
                     "Could not check REUSE compliance: "
                     f"{output_line.removeprefix('ERROR:').strip()}"
@@ -114,7 +114,7 @@ class HowFairIs(IndicatorPlugin):
             return CheckResult(
                 process=process,
                 status_id="schema:FailedActionStatus",
-                output="error",
+                output="indeterminate",
                 evidence=(
                     "Could not parse HowFairIs REUSE compliance output.\n"
                     f"STDERR:\n{result.stderr.strip()}\n"

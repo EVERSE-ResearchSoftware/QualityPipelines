@@ -69,7 +69,7 @@ Open `resqui_summary.json`. Each entry in `checks` corresponds to one indicator:
 ```
 
 - **evidence** – the human-readable finding from the plugin
-- **output** – `true` if the check passed, `false` otherwise
+- **output** – `true` if the check passed, `false` if not and `indeterminate` if otherwise
 - **raw_value** / **threshold** – optional; the measured value and the limit used to decide `output`
 - **status** – linked schema.org action status
 
