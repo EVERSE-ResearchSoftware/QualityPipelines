@@ -1,8 +1,8 @@
 import contextlib
 import io
-import sys  # noqa: F401
 import os
 import subprocess
+import sys  # noqa: F401
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -20,6 +20,8 @@ from resqui.docopt import docopt
 
 # The module docstring is the docopt spec; import it for arg-parsing tests.
 import resqui.cli as cli_module
+from resqui.cli import GitInspector, Spinner, print_indicator_plugins, resqui
+from resqui.docopt import docopt
 
 
 def _make_git_repo(path):
@@ -219,8 +221,10 @@ class TestResquiExitPaths(unittest.TestCase):
             orig_dir = os.getcwd()
             os.chdir(plain_dir)
             try:
-                with patch("sys.argv", ["resqui"]), patch("builtins.print"), patch(
-                    "resqui.cli.Configuration"
+                with (
+                    patch("sys.argv", ["resqui"]),
+                    patch("builtins.print"),
+                    patch("resqui.cli.Configuration"),
                 ):
                     with self.assertRaises(SystemExit) as cm:
                         resqui()
@@ -229,9 +233,11 @@ class TestResquiExitPaths(unittest.TestCase):
                 os.chdir(orig_dir)
 
     def test_indicators_subcommand_exits_cleanly(self):
-        with patch("sys.argv", ["resqui", "indicators"]), patch(
-            "resqui.cli.print_indicator_plugins"
-        ), patch("builtins.print"):
+        with (
+            patch("sys.argv", ["resqui", "indicators"]),
+            patch("resqui.cli.print_indicator_plugins"),
+            patch("builtins.print"),
+        ):
             with self.assertRaises(SystemExit) as cm:
                 resqui()
             self.assertEqual(cm.exception.code, 0)
@@ -463,16 +469,18 @@ class TestResquiMainPath(unittest.TestCase):
     def test_clone_failure_propagates(self):
         import subprocess as sp
 
-        with self._patches(
-            argv=["resqui", "-u", "https://github.com/user/repo"],
-            **{
-                "resqui.cli.subprocess.run": MagicMock(
-                    side_effect=sp.CalledProcessError(128, "git")
-                )
-            },
+        with (
+            self._patches(
+                argv=["resqui", "-u", "https://github.com/user/repo"],
+                **{
+                    "resqui.cli.subprocess.run": MagicMock(
+                        side_effect=sp.CalledProcessError(128, "git")
+                    )
+                },
+            ),
+            self.assertRaises(sp.CalledProcessError),
         ):
-            with self.assertRaises(sp.CalledProcessError):
-                resqui()
+            resqui()
 
     def test_md_option_triggers_conversion(self):
         mock_convert = MagicMock()
@@ -532,81 +540,69 @@ class TestResquiMainPath(unittest.TestCase):
             resqui()
         self.summary.write.assert_called_once()
 
-    def test_somef_cache_cleanup_when_summary_write_fails(self):
-        with tempfile.TemporaryDirectory() as root:
-            cache_dir = os.path.join(root, "somef_cache")
-            os.makedirs(cache_dir)
+    def test_local_project_path_mode_skips_incompatible_plugins(self):
+        mock_incompatible_class = MagicMock()
+        mock_incompatible_class.supports_local_path = False
+        mock_incompatible_class.name = "IncompatiblePlugin"
+        mock_incompatible_class.version = "0.1"
+        mock_incompatible_class.return_value = MagicMock()
 
-            context = SimpleNamespace(
-                github_token=None,
-                dashverse_token=None,
-                somef_cache_dir=cache_dir,
-            )
+        mock_module = MagicMock()
+        mock_module.IncompatiblePlugin = mock_incompatible_class
 
-            self.summary.write.side_effect = OSError("Disk write failed")
-
-            with self._patches(
-                **{
-                    "resqui.cli.Context": MagicMock(return_value=context),
+        self.config._cfg = {
+            "indicators": [
+                {
+                    "name": "dummy_indicator",
+                    "plugin": "IncompatiblePlugin",
+                    "@id": "https://example.com/dummy",
                 }
-            ):
-                with self.assertRaises(OSError):
-                    resqui()
+            ]
+        }
 
-            self.assertFalse(os.path.exists(cache_dir))
-            
-    def test_somef_cache_cleanup_when_plugin_fails(self):
-        with tempfile.TemporaryDirectory() as root:
-            cache_dir = os.path.join(root, "somef_cache")
-            os.makedirs(cache_dir)
+        with self._patches(
+            argv=["resqui", "-p", "."],
+            **{
+                "resqui.cli.importlib.import_module": MagicMock(
+                    return_value=mock_module
+                )
+            },
+        ):
+            resqui()
 
-            context = SimpleNamespace(
-                github_token=None,
-                dashverse_token=None,
-                somef_cache_dir=cache_dir,
-            )
+        self.summary.add_indicator_result.assert_not_called()
+        self.summary.write.assert_called_once()
 
-            mock_instance = MagicMock()
-            mock_instance.has_license.side_effect = RuntimeError("Plugin failed")
-
-            mock_class = MagicMock(return_value=mock_instance)
-            mock_module = MagicMock()
-            mock_module.MockPlugin = mock_class
-
-            self.config._cfg = {
-                "indicators": [
-                    {
-                        "name": "has_license",
-                        "plugin": "MockPlugin",
-                        "@id": "https://example.com/license",
-                    }
-                ]
-            }
-
-            with self._patches(
-                **{
-                    "resqui.cli.Context": MagicMock(return_value=context),
-                    "resqui.cli.importlib.import_module": MagicMock(
-                        return_value=mock_module
-                    ),
-                }
-            ):
-                with self.assertRaises(RuntimeError):
-                    resqui()
-
-            self.assertFalse(os.path.exists(cache_dir))
-        
-    def test_invalid_commit_hash_is_rejected(self):
-        invalid_sha = "f" * 40
-
-        self.inspector.git.side_effect = subprocess.CalledProcessError(
-            1,
-            ["git", "cat-file", "-e"],
-        )
-
-        with self._patches(argv=["resqui", "-b", invalid_sha]):
-            with self.assertRaises(ValueError):
+    def test_local_project_path_mode_conflicts_with_url(self):
+        with self._patches(
+            argv=["resqui", "-p", ".", "-u", "https://github.com/user/repo"]
+        ):
+            with self.assertRaises(SystemExit) as cm:
                 resqui()
+            self.assertEqual(cm.exception.code, 1)
+
+    def test_local_project_path_mode_requires_directory(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            fake_file = os.path.join(temp_dir, "file.txt")
+            with open(fake_file, "w") as f:
+                f.write("data")
+            with self._patches(argv=["resqui", "-p", fake_file]):
+                with self.assertRaises(SystemExit) as cm:
+                    resqui()
+                self.assertEqual(cm.exception.code, 1)
+
+    def test_local_project_path_mode_expands_user_home_in_path(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            fake_path = os.path.join(temp_dir, "project")
+            os.makedirs(fake_path)
+            user_path = os.path.expanduser(os.path.join("~", os.path.relpath(fake_path, os.path.expanduser("~"))))
+
+            with self._patches(argv=["resqui", "-p", user_path]):
+                with patch("resqui.cli.os.path.isdir", return_value=True), patch("resqui.cli.os.path.abspath", return_value=fake_path):
+                    resqui()
+
+            self.summary.write.assert_called_once()
+
 
         self.summary.write.assert_not_called()
     

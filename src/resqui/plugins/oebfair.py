@@ -1,11 +1,11 @@
 import json
-import tempfile
 import os
 import shutil
+import tempfile
 
-from resqui.plugins.base import IndicatorPlugin
-from resqui.executors import DockerExecutor
 from resqui.core import CheckResult
+from resqui.executors import DockerExecutor
+from resqui.plugins.base import IndicatorPlugin
 
 
 class OEBFAIR(IndicatorPlugin):
@@ -18,7 +18,8 @@ class OEBFAIR(IndicatorPlugin):
     name = "OEBFAIR"
     id = "https://w3id.org/everse/tools/fairsoft-evaluator"
     version = "0.2.2"
-    image_url = f"registry.gitlab.bsc.es/everse/resqui-oeb-plugin/resqui-oebfair:v0.2.2"
+    image_url = "registry.gitlab.bsc.es/everse/resqui-oeb-plugin/resqui-oebfair:v0.2.2"
+    supports_local_path = False
     indicators = [
         "persistent_and_unique_identifier",
         "has_published_package",
@@ -31,7 +32,7 @@ class OEBFAIR(IndicatorPlugin):
         "version_control_use",
         "software_has_tests",
         "repository_workflows",
-        "archived_in_software_heritage"
+        "archived_in_software_heritage",
     ]
     requires = ["docker", "github_token"]
 
@@ -49,11 +50,7 @@ class OEBFAIR(IndicatorPlugin):
 
         url = url.removesuffix(".git")
 
-        run_args = [
-            "--rm",
-            "-v",
-            f"{tempdir}:/oebfair/oebfair_output"
-        ]
+        run_args = ["--rm", "-v", f"{tempdir}:/oebfair/oebfair_output"]
 
         run_result = self.executor.run(
             ["--repo", url, "-t", f"{self.context.github_token}"],
@@ -124,7 +121,7 @@ class OEBFAIR(IndicatorPlugin):
                     status_id=check["status"]["@id"],
                     output=check["output"],
                     evidence=check["evidence"],
-                    success=success
+                    success=success,
                 )
 
                 check_list.append(check_res)

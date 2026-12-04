@@ -43,19 +43,21 @@ Usage:
     resqui -C detail <name>
 
 Options:
-    -u <repository_url>     URL of the repository to be analyzed (GitHub URLs, Zenodo DOIs and URLs accepted). If omitted, resqui reads the remote repository URL from the current working directory's `.git` metadata.
-    -c <config_file>        Path to the configuration file.
+    -u <repository_url>   URL of the repository to be analyzed (GitHub URLs, Zenodo DOIs and URLs accepted). If omitted, resqui reads the remote repository URL from the current working directory's `.git` metadata. Mutually exclusive with -p.
+    -p <project_path>     Path to a local project directory to be analyzed without requiring Git history. Mutually exclusive with -u.
+    -c <config_file>      Path to the configuration file.
     -C <config_name>, --config-name <config_name>
-                            Name of a bundled configuration (e.g. smp-escience-low).
-    -o <output_file>        Path to the JSON output file [default: resqui_summary.json].
-    --md <markdown_report>  Path to a Markdown report to also generate from the JSON output.
-    -t <github_token>       GitHub API token.
-    -d <dashverse_token>    DashVerse API token.
-    -b <branch>             The Git branch to be checked.
-    -v                      Verbose output.
-    --version               Show the version of the script.
-    --help                  Show this help message.
+    -o <output_file>       Path to the JSON output file [default: resqui_summary.json].
+    --md <markdown_report> Path to a Markdown report to also generate from the JSON output.
+    -t <github_token>     GitHub API token.
+    -d <dashverse_token>  DashVerse API token.
+    -b <branch>           The Git branch to be checked.
+    -v                    Verbose output.
+    --version             Show the version of the script.
+    --help                Show this help message.
  ```
+
+Note: `-u` and `-p` are mutually exclusive. Specify either a repository URL or a local project path, not both.
 
 
 `-c` still expects a path to a configuration file. To use a configuration

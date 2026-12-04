@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
+import json
 from datetime import datetime, timezone
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Optional
-import json
 
 from resqui.api import APIClient
 
@@ -13,6 +14,7 @@ class Context:
 
     github_token: Optional[str] = None
     dashverse_token: Optional[str] = None
+    local_path: Optional[str] = None
 
 
 @dataclass
