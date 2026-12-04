@@ -138,7 +138,7 @@ class Rsmetacheck(IndicatorPlugin):
                         
                         ),
                 status_id="schema:FailedActionStatus",
-                output="error",
+                output="indeterminate",
                 evidence=(
                     "RSMetaCheck analysis output does not contain the expected "
                     "'pitfalls & warnings' section."
@@ -172,7 +172,7 @@ class Rsmetacheck(IndicatorPlugin):
                     "https://github.com/SoftwareUnderstanding/rsmetacheck/blob/main/docs/catalog.md"
                 ),
                 status_id="schema:FailedActionStatus",
-                output="error",
+                output="indeterminate",
                 evidence=(
                     "Incomplete RsMetaCheck analysis. Missing checks: "
                     + ", ".join(sorted(missing_checks))

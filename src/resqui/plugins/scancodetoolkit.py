@@ -141,7 +141,7 @@ class ScanCodeToolkit(IndicatorPlugin):
             return CheckResult(
                 process=process,
                 status_id="schema:FailedActionStatus",
-                output="error",
+                output="indeterminate",
                 evidence=report["error"],
                 success=False
             )
@@ -151,7 +151,7 @@ class ScanCodeToolkit(IndicatorPlugin):
             return CheckResult(
                 process=process,
                 status_id="schema:FailedActionStatus",
-                output="error",
+                output="indeterminate",
                 evidence="The ScanCode report has no codebase summary.",
                 success=False
             )
@@ -200,7 +200,7 @@ class ScanCodeToolkit(IndicatorPlugin):
             return CheckResult(
                 process=process,
                 status_id="schema:FailedActionStatus",
-                output="error",
+                output="indeterminate",
                 evidence=report["error"],
                 success=False
             )
