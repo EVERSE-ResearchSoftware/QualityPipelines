@@ -9,16 +9,22 @@ from resqui.plugins.base import IndicatorPlugin
 
 
 class OEBFAIR(IndicatorPlugin):
+    """Evaluates FAIRness with the OpenEBench
+    [FAIRsoft evaluator](https://w3id.org/everse/tools/fairsoft-evaluator).
+
+    Languages: language-independent.
+    """
+
     name = "OEBFAIR"
     id = "https://w3id.org/everse/tools/fairsoft-evaluator"
     version = "0.2.2"
     image_url = "registry.gitlab.bsc.es/everse/resqui-oeb-plugin/resqui-oebfair:v0.2.2"
     supports_local_path = False
     indicators = [
-        "unique_identifier",
-        "has_package",
-        "has_license",
-        "has_documentation",
+        "persistent_and_unique_identifier",
+        "has_published_package",
+        "software_has_license",
+        "software_has_documentation",
         "has_releases",
         "descriptive_metadata",
         "listed_in_registry",
@@ -28,6 +34,7 @@ class OEBFAIR(IndicatorPlugin):
         "repository_workflows",
         "archived_in_software_heritage",
     ]
+    requires = ["docker", "github_token"]
 
     def __init__(self, context):
         self.context = context
@@ -45,14 +52,23 @@ class OEBFAIR(IndicatorPlugin):
 
         run_args = ["--rm", "-v", f"{tempdir}:/oebfair/oebfair_output"]
 
-        _ = self.executor.run(
-            ["--repo", url, "-t", f"{self.context.github_token}"], run_args=run_args
+        run_result = self.executor.run(
+            ["--repo", url, "-t", f"{self.context.github_token}"],
+            run_args=run_args,
         )
 
         assessment_filename = "oebfair_assessment.json"
         assessment_fpath = os.path.join(tempdir, assessment_filename)
         if not os.path.isfile(assessment_fpath):
-            msg = f"Error: OEBFAIR did not generate the expected assessment file named '{assessment_fpath}'"
+            details = (
+                f"Return code: {run_result.returncode}\n"
+                f"STDOUT:\n{(run_result.stdout or '').strip()}\n"
+                f"STDERR:\n{(run_result.stderr or '').strip()}"
+            )
+            msg = (
+                f"Error: OEBFAIR did not generate the expected assessment "
+                f"file named '{assessment_fpath}'\n{details}"
+            )
             raise FileNotFoundError(msg)
 
         with open(assessment_fpath) as f:
@@ -64,7 +80,7 @@ class OEBFAIR(IndicatorPlugin):
 
         return report
 
-    def unique_identifier(self, url, branch_hash_or_tag):
+    def persistent_and_unique_identifier(self, url, branch_hash_or_tag):
         report = self.execute(url, branch_hash_or_tag)
         checks = report["checks"]
         check_list = []
@@ -88,7 +104,7 @@ class OEBFAIR(IndicatorPlugin):
 
         return check_list
 
-    def has_package(self, url, branch_hash_or_tag):
+    def has_published_package(self, url, branch_hash_or_tag):
         report = self.execute(url, branch_hash_or_tag)
         checks = report["checks"]
         check_list = []
@@ -112,7 +128,7 @@ class OEBFAIR(IndicatorPlugin):
 
         return check_list
 
-    def has_documentation(self, url, branch_hash_or_tag):
+    def software_has_documentation(self, url, branch_hash_or_tag):
         report = self.execute(url, branch_hash_or_tag)
         checks = report["checks"]
         check_list = []
@@ -160,7 +176,7 @@ class OEBFAIR(IndicatorPlugin):
 
         return check_list
 
-    def has_license(self, url, branch_hash_or_tag):
+    def software_has_license(self, url, branch_hash_or_tag):
         report = self.execute(url, branch_hash_or_tag)
 
         checks = report["checks"]

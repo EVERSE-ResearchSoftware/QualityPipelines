@@ -1,6 +1,8 @@
+import subprocess
+import sys
 import unittest
 from resqui.executors import PythonExecutor, DockerExecutor
-
+from unittest.mock import patch
 
 class TestPythonExecutor(unittest.TestCase):
     def test_install_a_package_on_init(self):
@@ -33,3 +35,37 @@ class TestDockerExecutor(unittest.TestCase):
         de = DockerExecutor("hello-world")
         out = de.run([])
         self.assertIn("installation appears to be working correctly", out.stdout)
+
+    def test_run_replaces_invalid_utf8_output(self):
+        real_run = subprocess.run
+
+        def fake_docker_run(cmd, **kwargs):
+            # simulate a container writing invalid UTF-8 bytes.
+            return real_run(
+                [
+                    sys.executable,
+                    "-c",
+                    (
+                        "import sys; "
+                        "sys.stdout.buffer.write(b'before' + bytes([0xED]) + b'after'); "
+                        "sys.stderr.buffer.write(b'error' + bytes([0xED]))"
+                    ),
+                ],
+                **kwargs,
+            )
+
+        executor = DockerExecutor.__new__(DockerExecutor)
+        executor.url = "fake/image"
+
+        with patch(
+            "resqui.executors.docker.subprocess.run",
+            side_effect=fake_docker_run,
+        ):
+            result = executor.run([])
+
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("before", result.stdout)
+        self.assertIn("after", result.stdout)
+        self.assertIn("\ufffd", result.stdout)
+        self.assertIn("error", result.stderr)
+        self.assertIn("\ufffd", result.stderr)

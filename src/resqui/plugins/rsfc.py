@@ -1,13 +1,22 @@
 import json
 import os
+import shutil
+import tempfile
 
+from resqui.plugins.base import IndicatorPlugin, PluginRateLimitError
 from resqui.core import CheckResult
 from resqui.executors import DockerExecutor
-from resqui.plugins.base import IndicatorPlugin
 from resqui.workspace import create_workspace
+from resqui.tools import is_commit_hash, encode_cache_id
 
 
 class RSFC(IndicatorPlugin):
+    """Runs the Research Software FAIRness Checks with
+    [RSFC](https://w3id.org/everse/tools/rsfc).
+
+    Languages: language-independent.
+    """
+
     name = "RSFC"
     id = "https://w3id.org/everse/tools/rsfc"
     version = "0.2.0"
@@ -50,6 +59,7 @@ class RSFC(IndicatorPlugin):
         "RSFC-17-3",
         "RSFC-20-1",
     }
+    requires = ["docker"]
 
     def __init__(self, context):
         self.context = context
@@ -64,10 +74,17 @@ class RSFC(IndicatorPlugin):
         url = url.removesuffix(".git")
 
         assessment_filename = "rsfc_assessment.json"
+        cached_somef_output_fpath = self.somef_output_path(url, commit_hash)
 
         with create_workspace(prefix="resqui-rsfc-") as workspace:
             if workspace.is_shared:
                 container_workspace = workspace.container_path("/rsfc")
+                rsfc_output_dir = os.path.join(workspace.local_path, "rsfc_output")
+                generated_somef_fpath = os.path.join(rsfc_output_dir, "somef_assessment.json")
+
+                metadata_local_fpath = os.path.join(workspace.local_path, "somef_output.json")
+                metadata_container_fpath = os.path.join(container_workspace, "somef_output.json")
+                
                 run_args = [
                     "--rm",
                     *workspace.docker_mount_args("/rsfc"),
@@ -81,6 +98,10 @@ class RSFC(IndicatorPlugin):
                 # to that same path so files the tool writes end up on the
                 # host mount where we expect them.
                 mount_target = "/rsfc/rsfc_output"
+                generated_somef_fpath = os.path.join(workspace.local_path, "somef_assessment.json")
+
+                metadata_local_fpath = os.path.join(workspace.local_path, "somef_output.json")
+                metadata_container_fpath = "/rsfc/rsfc_output/somef_output.json"
                 run_args = [
                     "--rm",
                     *workspace.docker_mount_args(mount_target),
@@ -97,48 +118,42 @@ class RSFC(IndicatorPlugin):
                 command = ["--local", project_container_path]
             else:
                 command = ["--repo", url]
-            # RSFC 0.2.0 rejects remote-only options (-b, -v, -t) together
-            # with --local, so only forward the token in remote mode.
-            if self.context.github_token and self.context.local_path is None:
+
+            command += ["-b", commit_hash]
+            if os.path.isfile(cached_somef_output_fpath):
+                shutil.copyfile(cached_somef_output_fpath, metadata_local_fpath)
+                command += ["--metadata", metadata_container_fpath]
+            else:
+                command += ["-s"]
+                
+            if self.context.github_token:
                 command += ["-t", self.context.github_token]
+                
+            proc = self.executor.run(command, run_args=run_args)
 
-            result = self.executor.run(command, run_args=run_args)
-            if getattr(result, "returncode", 0) != 0:
-                stderr = (getattr(result, "stderr", "") or "").strip()
-                stdout = (getattr(result, "stdout", "") or "").strip()
-                details = stderr or stdout or "no output"
-                raise ValueError(
-                    f"RSFC failed with exit code {result.returncode}: {details}"
+            if not os.path.isfile(assessment_fpath):
+                output = f"{proc.stdout}\n{proc.stderr}"
+                if "rate limit exceeded" in output.lower():
+                    raise PluginRateLimitError(
+                        "RSFC could not run because the GitHub API rate limit "
+                        "was reached. Provide a GitHub token to continue."
+                    )
+                msg = (
+                    f"Error: RSFC did not generate the expected assessment file "
+                    f"named '{assessment_filename}'.\n"
+                    f"stderr:\n{proc.stderr}"
                 )
-
-            # RSFC may write the assessment file either at the workspace root,
-            # inside an `rsfc_output` directory, or directly in the mounted
-            # local project directory when running in local-path mode.
-            candidate_paths = []
-            if self.context.local_path is not None:
-                local_project_path = os.path.abspath(self.context.local_path)
-                candidate_paths.extend(
-                    [
-                        os.path.join(local_project_path, "rsfc_output", assessment_filename),
-                        os.path.join(local_project_path, assessment_filename),
-                    ]
-                )
-
-            candidate_paths.extend(
-                [
-                    os.path.join(workspace.local_path, "rsfc_output", assessment_filename),
-                    os.path.join(workspace.local_path, assessment_filename),
-                ]
-            )
-
-            existing = next((p for p in candidate_paths if os.path.isfile(p)), None)
-            if existing is None:
-                msg = f"Error: RSFC did not generate the expected assessment file named '{assessment_filename}'"
                 raise FileNotFoundError(msg)
 
             with open(existing) as f:
                 report = json.load(f)
-
+            
+            if (    
+            not os.path.isfile(cached_somef_output_fpath)
+            and os.path.isfile(generated_somef_fpath)
+        ):
+                os.makedirs(os.path.dirname(cached_somef_output_fpath), exist_ok=True)
+                shutil.copyfile(generated_somef_fpath, cached_somef_output_fpath)        
         # New remapping for better management
         checks_by_id = {}
 
@@ -213,6 +228,30 @@ class RSFC(IndicatorPlugin):
     def requirements_specified(self, url, branch_hash_or_tag):
         report = self.execute(url, branch_hash_or_tag)
         return self._check_result(report, "RSFC-13-1")
+    def software_id(self, url):
+        normalized_url = (
+            url.removesuffix(".git")
+            .replace("https://github.com/", "")
+            .replace("http://github.com/", "")
+            .rstrip("/")
+        )
+
+        return encode_cache_id(normalized_url)
+
+    def ref_id(self, ref):
+        return encode_cache_id(ref)
+
+    def somef_output_path(self, url, commit_hash):
+        if not getattr(self.context, "somef_cache_dir", None):
+            object.__setattr__(self.context, "somef_cache_dir", tempfile.mkdtemp())
+
+        return os.path.join(
+            self.context.somef_cache_dir,
+            "somef_outputs",
+            self.software_id(url),
+            self.ref_id(commit_hash),
+            "somef_output.json",
+        )
 
     def archived_in_scholarly_repository(self, url, branch_hash_or_tag):
         report = self.execute(url, branch_hash_or_tag)

@@ -2,11 +2,15 @@
 Usage:
     resqui [options]
     resqui indicators
+    resqui -C list
+    resqui -C detail <name>
 
 Options:
     -u <repository_url>   URL of the repository to be analyzed (GitHub URLs, Zenodo DOIs and URLs accepted).
     -p <project_path>     Path to a local project directory to be analyzed without requiring Git history.
     -c <config_file>      Path to the configuration file.
+    -C <config_name>, --config-name <config_name>
+                           Name of a bundled configuration (e.g. smp-escience-low).
     -o <output_file>       Path to the JSON output file [default: resqui_summary.json].
     --md <markdown_report> Path to a Markdown report to also generate from the JSON output.
     -t <github_token>     GitHub API token.
@@ -32,7 +36,8 @@ from resqui.core import Context, Summary
 from resqui.docopt import docopt
 from resqui.executors import ExecutorInitError
 from resqui.markdown_report import convert as json_to_markdown
-from resqui.plugins import IndicatorPlugin, PluginInitError
+from resqui.plugins import IndicatorPlugin, PluginInitError, PluginRateLimitError
+from resqui.config import Configuration, list_bundled_configurations, load_bundled_configuration
 from resqui.tools import (
     ensure_list,
     indented,
@@ -40,7 +45,9 @@ from resqui.tools import (
     project_name_from_url,
     to_https,
     zenodo_url_to_git,
+    is_commit_hash,
 )
+
 from resqui.version import __version__
 
 
@@ -128,6 +135,29 @@ class GitInspector:
         return os.path.isdir(os.path.join(self.path, ".git"))
 
 
+def print_bundled_configurations():
+    print("Available bundled configurations:")
+    for name in list_bundled_configurations():
+        print(f"  {name}")
+
+
+def print_configuration_detail(name):
+    cfg = load_bundled_configuration(name)
+    indicators = cfg.get("indicators", [])
+
+    print(f"Configuration: {name}")
+    print("Indicators:")
+    if not indicators:
+        print("  (none)")
+        return
+
+    for indicator in indicators:
+        print(
+            f"  - {indicator.get('name')} "
+            f"({indicator.get('plugin')})"
+        )
+
+
 def resqui():
     args = docopt(__doc__, version=__version__)
 
@@ -135,7 +165,40 @@ def resqui():
         print_indicator_plugins()
         exit(0)
 
-    configuration = Configuration(args["-c"])
+    config_name = args["--config-name"]
+
+    if config_name in ("list", "detail"):
+        if args["-c"] is not None:
+            print("Error: use either -c <path> or -C/--config-name, not both.")
+            exit(1)
+
+        if config_name == "list":
+            try:
+                print_bundled_configurations()
+            except FileNotFoundError as e:
+                print(f"Error: {e}")
+                exit(1)
+            exit(0)
+
+        name = args.get("<name>")
+        if not name:
+            print("Error: -C detail requires a configuration name.")
+            exit(1)
+
+        try:
+            print_configuration_detail(name)
+        except FileNotFoundError as e:
+            print(f"Error: {e}")
+            exit(1)
+
+        exit(0)
+
+    try:
+        configuration = Configuration(args["-c"], args["--config-name"])
+    except (FileNotFoundError, ValueError) as e:
+        print(f"Error: {e}")
+        exit(1)
+        
     output_file = args["-o"]
     markdown_report = args["--md"]
     url = args["-u"]
@@ -199,8 +262,29 @@ def resqui():
         software_version = gitinspector.version
         branch_hash_or_tag = gitinspector.current_commit_hash if branch is None else branch
 
-    if temp_dir is not None:
-        shutil.rmtree(temp_dir)
+    try:
+        if is_commit_hash(branch_hash_or_tag):
+            gitinspector.git(
+                "cat-file",
+                "-e",
+                f"{branch_hash_or_tag}^{{commit}}",
+            )
+
+            software_version = gitinspector.git(
+                "describe",
+                "--tags",
+                "--always",
+                branch_hash_or_tag,
+            )
+
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(
+            f"Commit {branch_hash_or_tag} does not exist in the inspected repository."
+        ) from exc
+
+    finally:
+        if temp_dir is not None:
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
     if github_token is not None:
         print("GitHub API token \033[92m✔\033[0m")
@@ -224,66 +308,75 @@ def resqui():
     print(f"Branch, tag or commit hash: {branch_hash_or_tag}")
     print("Checking indicators ...")
 
-    summary = Summary(author, email, project_name, url, software_version, branch_hash_or_tag)
-    plugin_instances = {}
-    for indicator in configuration._cfg["indicators"]:
-        print(
-            f"  {indicator['name']}/{indicator['plugin']}",
-            end=" ",
-        )
-        sys.stdout.flush()
-
-        base_package = __name__.rsplit(".", 1)[0]
-        plugin_class_name = indicator["plugin"]
-
-        if plugin_class_name not in plugin_instances:
-            plugin_module = importlib.import_module(base_package + ".plugins")
-            plugin_class = getattr(plugin_module, plugin_class_name)
-            if context.local_path is not None and not getattr(plugin_class, "supports_local_path", False):
-                print(f"⚠️  {plugin_class_name} does not support local project path mode (skipping its indicators)")
-                continue
-            with Spinner(print_time=False):
-                try:
-                    plugin_instances[plugin_class_name] = plugin_class(context)
-                except (ExecutorInitError, PluginInitError, subprocess.CalledProcessError) as e:
-                    print(f"⚠️  {e} (skipping its indicators)")
-                    continue
-
-        plugin_instance = plugin_instances[plugin_class_name]
-        plugin_method = indicator["name"]
-
-        try:
-            with Spinner():
-                results = getattr(plugin_instance, plugin_method)(url, branch_hash_or_tag)
-        except (subprocess.CalledProcessError, FileNotFoundError, ValueError) as e:
-            print(f"\033[91m✖\033[0m {type(e).__name__}: {e}")
-            continue
-
-        for result in ensure_list(results):
-            status = "\033[92m✔\033[0m" if result else "\033[91m✖\033[0m"
-            if verbose:
-                print(indented(f"\n {result.evidence} {status}", 4), end="")
-            else:
-                print(status, end=" ")
-
-            summary.add_indicator_result(indicator, plugin_class, result)
-        print()
-
-    summary.write(output_file)
-    print(f"Summary has been written to {output_file}")
-
-    if markdown_report is not None:
-        json_to_markdown(output_file, markdown_report)
-        print(f"Markdown report has been written to {markdown_report}")
-
-    print("Publishing summary ", end="")
-    sys.stdout.flush()
+    summary = Summary(
+        author, email, project_name, url, software_version, branch_hash_or_tag
+    )
     try:
-        summary.upload(context.dashverse_token)
-    except (RuntimeError, ValueError) as e:
-        print(f"\033[91m✖\033[0m {e}")
-    else:
-        print("\033[92m✔\033[0m")
+        plugin_instances = {}
+        for indicator in configuration._cfg["indicators"]:
+            print(
+                f"  {indicator['name']}/{indicator['plugin']}",
+                end=" ",
+            )
+            sys.stdout.flush()
+
+            base_package = __name__.rsplit(".", 1)[0]
+            plugin_class_name = indicator["plugin"]
+
+            if plugin_class_name not in plugin_instances:
+                plugin_module = importlib.import_module(base_package + ".plugins")
+                plugin_class = getattr(plugin_module, plugin_class_name)
+                with Spinner(print_time=False):
+                    try:
+                        plugin_instances[plugin_class_name] = plugin_class(context)
+                    except (
+                        ExecutorInitError,
+                        PluginInitError,
+                        subprocess.CalledProcessError,
+                    ) as e:
+                        print(f"⚠️  {e} (skipping its indicators)")
+                        continue
+
+            plugin_instance = plugin_instances[plugin_class_name]
+            plugin_method = indicator["name"]
+
+            try:
+                with Spinner():
+                    results = getattr(plugin_instance, plugin_method)(url, branch_hash_or_tag)
+            except (subprocess.CalledProcessError, FileNotFoundError, ValueError, PluginRateLimitError) as e:
+                print(f"\033[91m✖\033[0m {type(e).__name__}: {e}")
+                continue
+
+            for result in ensure_list(results):
+                status = "\033[92m✔\033[0m" if result else "\033[91m✖\033[0m"
+                if verbose:
+                    print(indented(f"\n {result.evidence} {status}", 4), end="")
+                else:
+                    print(status, end=" ")
+
+                summary.add_indicator_result(indicator, type(plugin_instance), result)
+            print()
+
+        summary.write(output_file)
+        print(f"Summary has been written to {output_file}")
+
+        if markdown_report is not None:
+            json_to_markdown(output_file, markdown_report)
+            print(f"Markdown report has been written to {markdown_report}")
+
+        print("Publishing summary ", end="")
+        sys.stdout.flush()
+        try:
+            summary.upload(context.dashverse_token, configuration.dashverse_url)
+        except (RuntimeError, ValueError) as e:
+            print(f"\033[91m✖\033[0m {e}")
+        else:
+            print("\033[92m✔\033[0m")
+
+    finally:
+        somef_cache_dir = getattr(context, "somef_cache_dir", None)
+        if somef_cache_dir:
+            shutil.rmtree(somef_cache_dir, ignore_errors=True)
 
 
 def print_indicator_plugins():
