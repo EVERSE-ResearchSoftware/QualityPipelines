@@ -340,6 +340,7 @@ class TestHowFairIsIndicatorMappings(unittest.TestCase):
 class TestRSFCIndicatorMappings(unittest.TestCase):
     def _plugin_with_report(self, report):
         plugin = RSFC.__new__(RSFC)
+        plugin.context = Context()
         plugin.execute = lambda _url, _branch: report
         return plugin
 

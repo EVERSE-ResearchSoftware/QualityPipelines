@@ -20,8 +20,6 @@ from resqui.docopt import docopt
 
 # The module docstring is the docopt spec; import it for arg-parsing tests.
 import resqui.cli as cli_module
-from resqui.cli import GitInspector, Spinner, print_indicator_plugins, resqui
-from resqui.docopt import docopt
 
 
 def _make_git_repo(path):
@@ -603,10 +601,87 @@ class TestResquiMainPath(unittest.TestCase):
 
             self.summary.write.assert_called_once()
 
+    def test_somef_cache_cleanup_when_summary_write_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            cache_dir = os.path.join(root, "somef_cache")
+            os.makedirs(cache_dir)
+
+            context = SimpleNamespace(
+                github_token=None,
+                dashverse_token=None,
+                local_path=None,
+                somef_cache_dir=cache_dir,
+            )
+
+            self.summary.write.side_effect = OSError("Disk write failed")
+
+            with self._patches(
+                **{
+                    "resqui.cli.Context": MagicMock(return_value=context),
+                }
+            ):
+                with self.assertRaises(OSError):
+                    resqui()
+
+            self.assertFalse(os.path.exists(cache_dir))
+
+    def test_somef_cache_cleanup_when_plugin_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            cache_dir = os.path.join(root, "somef_cache")
+            os.makedirs(cache_dir)
+
+            context = SimpleNamespace(
+                github_token=None,
+                dashverse_token=None,
+                local_path=None,
+                somef_cache_dir=cache_dir,
+            )
+
+            mock_instance = MagicMock()
+            mock_instance.has_license.side_effect = RuntimeError("Plugin failed")
+
+            mock_class = MagicMock(return_value=mock_instance)
+            mock_module = MagicMock()
+            mock_module.MockPlugin = mock_class
+
+            self.config._cfg = {
+                "indicators": [
+                    {
+                        "name": "has_license",
+                        "plugin": "MockPlugin",
+                        "@id": "https://example.com/license",
+                    }
+                ]
+            }
+
+            with self._patches(
+                **{
+                    "resqui.cli.Context": MagicMock(return_value=context),
+                    "resqui.cli.importlib.import_module": MagicMock(
+                        return_value=mock_module
+                    ),
+                }
+            ):
+                with self.assertRaises(RuntimeError):
+                    resqui()
+
+            self.assertFalse(os.path.exists(cache_dir))
+
+    def test_invalid_commit_hash_is_rejected(self):
+        invalid_sha = "f" * 40
+
+        self.inspector.git.side_effect = subprocess.CalledProcessError(
+            1,
+            ["git", "cat-file", "-e"],
+        )
+
+        with self._patches(argv=["resqui", "-b", invalid_sha]):
+            with self.assertRaises(ValueError):
+                resqui()
 
         self.summary.write.assert_not_called()
-    
-    
+
+
 class TestPrintIndicatorPluginsNoIndicators(unittest.TestCase):
     """Cover the '(none)' branch for a plugin that declares no indicators."""
 

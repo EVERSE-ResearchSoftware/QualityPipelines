@@ -31,7 +31,6 @@ import tempfile
 import threading
 import time
 
-from resqui.config import Configuration
 from resqui.core import Context, Summary
 from resqui.docopt import docopt
 from resqui.executors import ExecutorInitError
@@ -263,7 +262,8 @@ def resqui():
         branch_hash_or_tag = gitinspector.current_commit_hash if branch is None else branch
 
     try:
-        if is_commit_hash(branch_hash_or_tag):
+        # Local-path mode has no GitInspector/clone to validate against.
+        if local_path is None and is_commit_hash(branch_hash_or_tag):
             gitinspector.git(
                 "cat-file",
                 "-e",
@@ -326,6 +326,14 @@ def resqui():
             if plugin_class_name not in plugin_instances:
                 plugin_module = importlib.import_module(base_package + ".plugins")
                 plugin_class = getattr(plugin_module, plugin_class_name)
+                if context.local_path is not None and not getattr(
+                    plugin_class, "supports_local_path", False
+                ):
+                    print(
+                        f"⚠️  {plugin_class_name} does not support local project "
+                        "path mode (skipping its indicators)"
+                    )
+                    continue
                 with Spinner(print_time=False):
                     try:
                         plugin_instances[plugin_class_name] = plugin_class(context)

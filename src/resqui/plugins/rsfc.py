@@ -118,20 +118,44 @@ class RSFC(IndicatorPlugin):
                 command = ["--local", project_container_path]
             else:
                 command = ["--repo", url]
+                # `-b` is a remote-only option and is rejected with --local.
+                command += ["-b", commit_hash]
 
-            command += ["-b", commit_hash]
             if os.path.isfile(cached_somef_output_fpath):
                 shutil.copyfile(cached_somef_output_fpath, metadata_local_fpath)
                 command += ["--metadata", metadata_container_fpath]
             else:
                 command += ["-s"]
-                
-            if self.context.github_token:
+
+            if self.context.github_token and self.context.local_path is None:
+                # `-t` is a remote-only option and is rejected with --local.
                 command += ["-t", self.context.github_token]
-                
+
             proc = self.executor.run(command, run_args=run_args)
 
-            if not os.path.isfile(assessment_fpath):
+            # RSFC writes the assessment relative to its working directory,
+            # which can be the workspace root, an `rsfc_output` directory, or
+            # the mounted project directory in local-path mode.
+            candidate_paths = []
+            if self.context.local_path is not None:
+                local_project_path = os.path.abspath(self.context.local_path)
+                candidate_paths.extend(
+                    [
+                        os.path.join(local_project_path, "rsfc_output", assessment_filename),
+                        os.path.join(local_project_path, assessment_filename),
+                    ]
+                )
+
+            candidate_paths.extend(
+                [
+                    assessment_fpath,
+                    os.path.join(workspace.local_path, "rsfc_output", assessment_filename),
+                    os.path.join(workspace.local_path, assessment_filename),
+                ]
+            )
+
+            existing = next((p for p in candidate_paths if os.path.isfile(p)), None)
+            if existing is None:
                 output = f"{proc.stdout}\n{proc.stderr}"
                 if "rate limit exceeded" in output.lower():
                     raise PluginRateLimitError(
@@ -147,13 +171,13 @@ class RSFC(IndicatorPlugin):
 
             with open(existing) as f:
                 report = json.load(f)
-            
-            if (    
-            not os.path.isfile(cached_somef_output_fpath)
-            and os.path.isfile(generated_somef_fpath)
-        ):
+
+            if (
+                not os.path.isfile(cached_somef_output_fpath)
+                and os.path.isfile(generated_somef_fpath)
+            ):
                 os.makedirs(os.path.dirname(cached_somef_output_fpath), exist_ok=True)
-                shutil.copyfile(generated_somef_fpath, cached_somef_output_fpath)        
+                shutil.copyfile(generated_somef_fpath, cached_somef_output_fpath)
         # New remapping for better management
         checks_by_id = {}
 

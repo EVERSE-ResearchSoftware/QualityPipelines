@@ -47,6 +47,7 @@ Options:
     -p <project_path>     Path to a local project directory to be analyzed without requiring Git history. Mutually exclusive with -u.
     -c <config_file>      Path to the configuration file.
     -C <config_name>, --config-name <config_name>
+                            Name of a bundled configuration (e.g. smp-escience-low).
     -o <output_file>       Path to the JSON output file [default: resqui_summary.json].
     --md <markdown_report> Path to a Markdown report to also generate from the JSON output.
     -t <github_token>     GitHub API token.
