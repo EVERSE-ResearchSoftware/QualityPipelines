@@ -205,6 +205,39 @@ class TestPluginSharedWorkspace(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, self._env(root), clear=True):
             plugin.execute("/tmp/project", "local")
 
+    def test_rsfc_local_path_command_omits_remote_only_options(self):
+        """Local-path runs must not forward RSFC remote-only options."""
+
+        commands = []
+
+        def fake_rsfc_run(command, run_args=None):
+            run_args = run_args or []
+            commands.append((command, run_args))
+            workdir = run_args[run_args.index("-w") + 1]
+            output_dir = os.path.join(workdir, "rsfc_output")
+            os.makedirs(output_dir, exist_ok=True)
+            with open(os.path.join(output_dir, "rsfc_assessment.json"), "w") as f:
+                json.dump({"checks": []}, f)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        plugin = RSFC.__new__(RSFC)
+        plugin.context = Context(github_token="token", local_path="/tmp/project")
+        plugin.executor = SimpleNamespace(run=fake_rsfc_run)
+        plugin._cache = {}
+
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, self._env(root), clear=True):
+            plugin.execute("/tmp/project", "local")
+
+        command, run_args = commands[0]
+        self.assertEqual(command[:2], ["--local", "/rsfc_project"])
+        # `-b`, `-t` and `-v` are remote-only RSFC options rejected with
+        # `--local`; `-v` here refers to the RSFC tag option in `command`,
+        # not to the Docker volume flag in `run_args`.
+        for remote_option in ("--repo", "-b", "-t", "-v"):
+            self.assertNotIn(remote_option, command)
+        self.assertNotIn("token", command)
+        self.assertTrue(any(arg.endswith(":/rsfc_project") for arg in run_args))
+
     def test_rsfc_finds_assessment_in_local_project_directory(self):
         project_root = tempfile.mkdtemp(prefix="resqui-local-project-")
         assessment_path = os.path.join(project_root, "rsfc_assessment.json")
