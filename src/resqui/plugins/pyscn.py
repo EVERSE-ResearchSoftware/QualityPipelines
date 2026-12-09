@@ -10,6 +10,13 @@ from resqui.workspace import create_workspace
 
 
 class PySCN(IndicatorPlugin):
+    """Code quality analysis of Python projects with
+    [pyscn](https://w3id.org/everse/tools/pyscn). Returns
+    `indeterminate` when less than 20% of the repository files are Python.
+
+    Languages: Python.
+    """
+
     name = "PySCN"
     version = "1.30.0"
     id = "https://w3id.org/everse/tools/pyscn"
@@ -19,6 +26,7 @@ class PySCN(IndicatorPlugin):
         "coupling_between_objects_ok",
         "internal_cohesion_ok",
     ]
+    requires = []
 
     def __init__(self, context):
         self.context = context
@@ -119,6 +127,8 @@ class PySCN(IndicatorPlugin):
             evidence=f"Average complexity {summary['average_complexity']}; "
                      f"{summary['high_complexity_count']} functions/classes exceed complexity 10.",
             success=ok,
+            threshold=4,
+            raw_value=summary
         )
 
     def code_duplication_ok(self, url, branch=None):
@@ -135,6 +145,8 @@ class PySCN(IndicatorPlugin):
             evidence=f"Percentage of duplication: {summary['code_duplication_percentage']}%; "
                      f"{summary['total_clones']} duplicated fragments.",
             success=ok,
+            threshold=4,
+            raw_value=summary
         )
 
     def coupling_between_objects_ok(self, url, branch=None):
@@ -151,6 +163,8 @@ class PySCN(IndicatorPlugin):
             evidence=f"CBO average {summary['average_coupling']}; "
                      f"{summary['high_coupling_classes']} classes exceed CBO 7.",
             success=ok,
+            threshold=4,
+            raw_value=summary
         )
 
     def internal_cohesion_ok(self, url, branch=None):
@@ -167,4 +181,6 @@ class PySCN(IndicatorPlugin):
             evidence=f"LCOM4 average {summary['average_lcom']}; "
                      f"{summary['high_lcom_classes']} classes exceed LCOM4 5.",
             success=ok,
+            threshold=4,
+            raw_value=summary
         )

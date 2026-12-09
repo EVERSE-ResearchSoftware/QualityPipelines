@@ -1,27 +1,34 @@
 import json
-import subprocess
 import os
+import subprocess
 
-from resqui.plugins.base import IndicatorPlugin
-from resqui.executors import DockerExecutor
 from resqui.core import CheckResult
+from resqui.executors import DockerExecutor
+from resqui.plugins.base import IndicatorPlugin
 from resqui.workspace import create_workspace
 
 
 class Gitleaks(IndicatorPlugin):
+    """Scans the repository history for committed secrets (API keys, tokens,
+    passwords) with [Gitleaks](https://github.com/gitleaks/gitleaks).
+
+    Languages: language-independent.
+    """
+
     name = "GitLeaks"
     version = "8.24.2"
     image_url = f"ghcr.io/gitleaks/gitleaks:v{version}"
     id = "https://w3id.org/everse/tools/gitleaks"
-    indicators = ["has_no_security_leak"]
+    supports_local_path = False
+    indicators = ["no_leaked_credentials"]
+    requires = ["docker"]
 
     def __init__(self, context):
         self.context = context
         self.executor = DockerExecutor(self.image_url)
 
-    def has_no_security_leak(self, url, branch_hash_or_tag):
+    def no_leaked_credentials(self, url, branch_hash_or_tag):
         report_fname = "report.json"
-
 
         with create_workspace(prefix="resqui-gitleaks-") as workspace:
             try:
@@ -37,9 +44,9 @@ class Gitleaks(IndicatorPlugin):
 
             plugin_path = workspace.container_path("/path")
             report_path = f"{plugin_path}/{report_fname}"
-            
+
             run_args = ["--rm", *workspace.docker_mount_args("/path")]
-            
+
             p = self.executor.run(
                 ["git", plugin_path, "-r", report_path], run_args=run_args
             )
@@ -47,11 +54,11 @@ class Gitleaks(IndicatorPlugin):
                 report = json.load(f)
 
         if "no leaks found" in p.stderr and not report:
-            output = "secure"
+            output = "true"
             evidence = "No leaks have been found."
             success = True
         else:
-            output = "insecure"
+            output = "false"
             evidence = "Leaks have been found."
             success = False
 

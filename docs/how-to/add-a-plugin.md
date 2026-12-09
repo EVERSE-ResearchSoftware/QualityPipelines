@@ -29,8 +29,8 @@ class MyPlugin(IndicatorPlugin):
         found = ...  # your check logic
         return CheckResult(
             process="Looks for a README file in the repository root.",
-            status_id="schema:CompletedActionStatus" if found else "schema:FailedActionStatus",
-            output="valid" if found else "missing",
+            status_id="schema:CompletedActionStatus",
+            output="true" if found else "false",
             evidence="Found README." if found else "No README found.",
             success=found,
         )

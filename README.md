@@ -17,7 +17,7 @@ Please read and adhere to our contribution guidelines on  `CONTRIBUTING.md` and 
 An overview on the quality pipelines is given below.
 The complete documentation of the quality pipelines are available at the project's [Github Pages](https://everse.software/QualityPipelines/), please read through those pages if you encounter issues and questions.
 
-1) `resqui`  can be installed - preferably within a Python virtual environment - with the requirements of `Docker` and `Python 3.9+`
+1) `resqui`  can be installed - preferably within a Python virtual environment - with the requirements of `Docker` and `Python 3.11+`
 
 - using pip:
 
@@ -39,10 +39,15 @@ $ resqui -h
 Usage:
     resqui [options]
     resqui indicators
+    resqui -C list
+    resqui -C detail <name>
 
 Options:
-    -u <repository_url>   URL of the repository to be analyzed (GitHub URLs, Zenodo DOIs and URLs accepted). If omitted, resqui reads the remote repository URL from the current working directory's `.git` metadata.
+    -u <repository_url>   URL of the repository to be analyzed (GitHub URLs, Zenodo DOIs and URLs accepted). If omitted, resqui reads the remote repository URL from the current working directory's `.git` metadata. Mutually exclusive with -p.
+    -p <project_path>     Path to a local project directory to be analyzed without requiring Git history. Mutually exclusive with -u.
     -c <config_file>      Path to the configuration file.
+    -C <config_name>, --config-name <config_name>
+                            Name of a bundled configuration (e.g. smp-escience-low).
     -o <output_file>       Path to the JSON output file [default: resqui_summary.json].
     --md <markdown_report> Path to a Markdown report to also generate from the JSON output.
     -t <github_token>     GitHub API token.
@@ -52,6 +57,30 @@ Options:
     --version             Show the version of the script.
     --help                Show this help message.
  ```
+
+Note: `-u` and `-p` are mutually exclusive. Specify either a repository URL or a local project path, not both.
+
+
+`-c` still expects a path to a configuration file. To use a configuration
+bundled with the package, use `-C` or `--config-name` with its name:
+
+```bash
+resqui -C smp-escience-low
+resqui --config-name basic
+```
+The name can be specified with or without the .json extension, and a path relative to configurations/ is also accepted.
+
+
+To list the bundled configurations and inspect the indicators of one of them:
+
+```bash
+resqui -C list
+resqui -C detail smp-escience-low
+```
+
+`-C list` prints the available configuration names, and `-C detail NAME` prints the indicators and plugins used by that configuration. The names shown by -C list can be passed directly to -C or --config-name.
+
+Results are published to `https://api.dashverse.cloud` by default. To use a self-hosted DashVERSE instance, set `"dashverse_url"` in the configuration file or the `DASHVERSE_URL` environment variable, e.g. `http://localhost:3000`. The configuration file takes precedence.
 
 
 2) The GitHub Action to include in CI/CDs pipeline is available in [this repository](https://github.com/EVERSE-ResearchSoftware/resqui-github-action).
