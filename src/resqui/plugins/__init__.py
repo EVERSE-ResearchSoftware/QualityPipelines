@@ -33,6 +33,6 @@ __all__ = [
     "Pylint",
     "PySCN",
     "Rsmetacheck",
-    "Semgrep"
+    "Semgrep",
     "ScanCodeToolkit",
 ]

@@ -42,7 +42,13 @@ jobs:
 
       - name: Run example
         run: venv/bin/resqui -c configurations/basic.json -t ${{ secrets.GITHUB_TOKEN }}
-  
+
+      # Local-path regression test. A token is intentionally passed because
+      # RSFC 0.2.0 rejects `-t` with `--local`; the plugin must not forward it.
+      - name: Test local-path run
+        if: matrix.python-version == '3.13' # Only run this test once to save time
+        run: venv/bin/resqui -p . -c configurations/ossr_configuration.json -t ${{ secrets.GITHUB_TOKEN }}
+
   test-uv-python:
     runs-on: ubuntu-latest
     strategy:

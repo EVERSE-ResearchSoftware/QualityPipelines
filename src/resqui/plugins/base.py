@@ -15,4 +15,5 @@ class IndicatorPlugin:
     version = None
     id = None
     indicators = []
+    supports_local_path = False
     requires = []

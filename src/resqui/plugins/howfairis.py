@@ -1,6 +1,6 @@
-from resqui.plugins.base import IndicatorPlugin, PluginInitError
-from resqui.executors import PythonExecutor
 from resqui.core import CheckResult
+from resqui.executors import PythonExecutor
+from resqui.plugins.base import IndicatorPlugin, PluginInitError
 from resqui.tools import normalized
 
 
@@ -16,12 +16,13 @@ class HowFairIs(IndicatorPlugin):
     python_package_name = "howfairis"
     python_package_spec = "git+https://github.com/fair-software/howfairis.git@0.15.0"
     id = "https://w3id.org/everse/tools/howfairis"
+    supports_local_path = False
     indicators = [
         "software_has_license",
         "software_has_license_for_file_types",
     ]
     requires = ["github_token"]
-
+    
 
     def __init__(self, context):
         self.context = context

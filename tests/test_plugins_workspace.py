@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from resqui.core import Context
+from resqui.core import CheckResult, Context
 from resqui.plugins.gitleaks import Gitleaks
 from resqui.plugins.howfairis import HowFairIs
 from resqui.plugins.rsfc import RSFC
@@ -71,10 +71,9 @@ class TestPluginSharedWorkspace(unittest.TestCase):
         plugin.context = Context(github_token="token")
         plugin.executor = FakeExecutor(stdout="")
 
-        with tempfile.TemporaryDirectory() as root:
-            with patch.dict(os.environ, self._env(root), clear=True):
-                with patch("resqui.plugins.superlinter.subprocess.run"):
-                    plugin.has_no_linting_issues("https://github.com/example/repo", "main")
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, self._env(root), clear=True):
+            with patch("resqui.plugins.superlinter.subprocess.run"):
+                plugin.has_no_linting_issues("https://github.com/example/repo", "main")
 
         _, run_args = plugin.executor.calls[0]
         self.assertIn("--rm", run_args)
@@ -104,9 +103,8 @@ class TestPluginSharedWorkspace(unittest.TestCase):
         plugin.executor = fake_executor
         plugin._cache = {}
 
-        with tempfile.TemporaryDirectory() as root:
-            with patch.dict(os.environ, self._env(root), clear=True):
-                plugin.execute("https://github.com/example/repo", "main")
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, self._env(root), clear=True):
+            plugin.execute("https://github.com/example/repo", "main")
 
         command, run_args = fake_executor.calls[0]
         self.assertIn("-v", run_args)
@@ -171,12 +169,98 @@ class TestPluginSharedWorkspace(unittest.TestCase):
         plugin.executor = fake_executor
         plugin._cache = {}
 
-        with tempfile.TemporaryDirectory() as root:
-            with patch.dict(os.environ, self._env(root), clear=True):
-                plugin.execute("https://github.com/example/repo", "main")
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, self._env(root), clear=True):
+            plugin.execute("https://github.com/example/repo", "main")
 
         command, _ = fake_executor.calls[0]
         self.assertNotIn("-t", command)
+
+    def test_rsfc_supports_local_path_mode(self):
+        self.assertTrue(RSFC.supports_local_path)
+
+    def test_rsfc_mounts_local_project_path_when_local_path_mode(self):
+        def fake_rsfc_run(command, run_args=None):
+            run_args = run_args or []
+            self.assertIn("-v", run_args)
+            self.assertTrue(any(arg.endswith(":/rsfc_project") for arg in run_args))
+            workdir = run_args[run_args.index("-w") + 1] if "-w" in run_args else None
+            if workdir is not None:
+                output_dir = os.path.join(workdir, "rsfc_output")
+            else:
+                output_dir = os.path.join(root, "rsfc_output")
+            os.makedirs(output_dir, exist_ok=True)
+            assessment_path = os.path.join(output_dir, "rsfc_assessment.json")
+            with open(assessment_path, "w") as f:
+                json.dump({"checks": []}, f)
+            return SimpleNamespace(stdout="", stderr="")
+
+        fake_executor = FakeExecutor()
+        fake_executor.run = fake_rsfc_run
+
+        plugin = RSFC.__new__(RSFC)
+        plugin.context = Context(github_token="token", local_path="/tmp/project")
+        plugin.executor = fake_executor
+        plugin._cache = {}
+
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, self._env(root), clear=True):
+            plugin.execute("/tmp/project", "local")
+
+    def test_rsfc_local_path_command_omits_remote_only_options(self):
+        """Local-path runs must not forward RSFC remote-only options."""
+
+        commands = []
+
+        def fake_rsfc_run(command, run_args=None):
+            run_args = run_args or []
+            commands.append((command, run_args))
+            workdir = run_args[run_args.index("-w") + 1]
+            output_dir = os.path.join(workdir, "rsfc_output")
+            os.makedirs(output_dir, exist_ok=True)
+            with open(os.path.join(output_dir, "rsfc_assessment.json"), "w") as f:
+                json.dump({"checks": []}, f)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        plugin = RSFC.__new__(RSFC)
+        plugin.context = Context(github_token="token", local_path="/tmp/project")
+        plugin.executor = SimpleNamespace(run=fake_rsfc_run)
+        plugin._cache = {}
+
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, self._env(root), clear=True):
+            plugin.execute("/tmp/project", "local")
+
+        command, run_args = commands[0]
+        self.assertEqual(command[:2], ["--local", "/rsfc_project"])
+        # `-b`, `-t` and `-v` are remote-only RSFC options rejected with
+        # `--local`; `-v` here refers to the RSFC tag option in `command`,
+        # not to the Docker volume flag in `run_args`.
+        for remote_option in ("--repo", "-b", "-t", "-v"):
+            self.assertNotIn(remote_option, command)
+        self.assertNotIn("token", command)
+        self.assertTrue(any(arg.endswith(":/rsfc_project") for arg in run_args))
+
+    def test_rsfc_finds_assessment_in_local_project_directory(self):
+        project_root = tempfile.mkdtemp(prefix="resqui-local-project-")
+        assessment_path = os.path.join(project_root, "rsfc_assessment.json")
+        with open(assessment_path, "w") as f:
+            json.dump({"checks": []}, f)
+
+        def fake_rsfc_run(command, run_args=None):
+            return SimpleNamespace(stdout="", stderr="")
+
+        fake_executor = FakeExecutor()
+        fake_executor.run = fake_rsfc_run
+
+        plugin = RSFC.__new__(RSFC)
+        plugin.context = Context(github_token="token", local_path=project_root)
+        plugin.executor = fake_executor
+        plugin._cache = {}
+
+        try:
+            report = plugin.execute(project_root, "local")
+            self.assertEqual(report, {})
+        finally:
+            os.remove(assessment_path)
+            os.rmdir(project_root)
 
 
     def test_rsmetacheck_passes_commit_hash(self):
@@ -287,12 +371,13 @@ class TestHowFairIsIndicatorMappings(unittest.TestCase):
 
 
 class TestRSFCIndicatorMappings(unittest.TestCase):
-    def _plugin_with_report(self, report):
+    def _plugin_with_report(self, report, context=None):
         plugin = RSFC.__new__(RSFC)
+        plugin.context = context if context is not None else Context()
         plugin.execute = lambda _url, _branch: report
         return plugin
 
-    def _check(self, output, evidence):
+    def _create_check_rsfc_dict(self, output, evidence):
         return {
             "process": f"process for {evidence}",
             "status": {"@id": "schema:CompletedActionStatus"},
@@ -302,8 +387,8 @@ class TestRSFCIndicatorMappings(unittest.TestCase):
 
     def test_new_rsfc_indicators_map_true_outputs(self):
         report = {
-            "RSFC-08-2": self._check("true", "zenodo evidence"),
-            "RSFC-05-4": self._check("true", "support channel evidence"),
+            "RSFC-08-2": self._create_check_rsfc_dict("true", "zenodo evidence"),
+            "RSFC-05-4": self._create_check_rsfc_dict("true", "support channel evidence"),
         }
         plugin = self._plugin_with_report(report)
 
@@ -324,8 +409,8 @@ class TestRSFCIndicatorMappings(unittest.TestCase):
 
     def test_new_rsfc_indicators_map_non_true_outputs(self):
         report = {
-            "RSFC-08-2": self._check("false", "no zenodo evidence"),
-            "RSFC-05-4": self._check("error", "no support channel evidence"),
+            "RSFC-08-2": self._create_check_rsfc_dict("false", "no zenodo evidence"),
+            "RSFC-05-4": self._create_check_rsfc_dict("error", "no support channel evidence"),
         }
         plugin = self._plugin_with_report(report)
 
@@ -343,6 +428,45 @@ class TestRSFCIndicatorMappings(unittest.TestCase):
             self.assertEqual(result.status_id, expected["status"]["@id"])
             self.assertEqual(result.output, expected["output"])
             self.assertEqual(result.evidence, expected["evidence"])
+
+    def test_persistent_and_unique_identifier_returns_a_check_result(self):
+        report = {
+            "RSFC-01-1": self._create_check_rsfc_dict("true", "zenodo DOI evidence")
+        }
+        plugin = self._plugin_with_report(report)
+
+        result = plugin.persistent_and_unique_identifier(
+            "https://github.com/example/repo", "main"
+        )
+
+        self.assertIsInstance(result, CheckResult)
+        self.assertTrue(result)
+        self.assertEqual(result.output, "true")
+        self.assertEqual(result.evidence, "zenodo DOI evidence")
+
+    def test_persistent_and_unique_identifier_is_skipped_in_local_mode(self):
+        plugin = self._plugin_with_report(
+            {}, context=Context(local_path="/tmp/project")
+        )
+
+        result = plugin.persistent_and_unique_identifier("/tmp/project", "local")
+
+        self.assertIsInstance(result, CheckResult)
+        self.assertFalse(result)
+        self.assertEqual(result.output, "missing")
+        self.assertIn("RSFC-01-1", result.evidence)
+
+    def test_persistent_and_unique_identifier_reports_a_missing_check(self):
+        plugin = self._plugin_with_report({})
+
+        result = plugin.persistent_and_unique_identifier(
+            "https://github.com/example/repo", "main"
+        )
+
+        self.assertIsInstance(result, CheckResult)
+        self.assertFalse(result)
+        self.assertEqual(result.output, "missing")
+        self.assertIn("RSFC-01-1", result.evidence)
 
 
 class TestRsmetacheckIndicatorMappings(unittest.TestCase):
