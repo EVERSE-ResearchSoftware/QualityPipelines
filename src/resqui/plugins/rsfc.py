@@ -368,43 +368,8 @@ class RSFC(IndicatorPlugin):
         return check
 
     def persistent_and_unique_identifier(self, url, branch_hash_or_tag):
-        # Last version (do not erase)
-        """report = self.execute(url, branch_hash_or_tag)
-        checks = report["checks"]
-        check_list = []
-
-        for check in checks:
-            if "persistent_and_unique_identifier" in check["assessesIndicator"]["@id"]:
-                if check["output"] == "true":
-                    success = True
-                else:
-                    success = False
-
-                check_res = CheckResult(
-                    process=check["process"],
-                    status_id=check["status"]["@id"],
-                    output=check["output"],
-                    evidence=check["evidence"],
-                    success=success,
-                )
-
-                check_list.append(check_res)
-
-        return check_list"""
-
         report = self.execute(url, branch_hash_or_tag)
-        check = report["RSFC-01-1"]
-        if check["output"] == "true":
-            success = True
-        else:
-            success = False
-        check = CheckResult(
-            process=check["process"],
-            status_id=check["status"]["@id"],
-            output=check["output"],
-            evidence=check["evidence"],
-            success=success,
-        )
+        return self._check_result(report, "RSFC-01-1")
 
     def descriptive_metadata(self, url, branch_hash_or_tag):
         report = self.execute(url, branch_hash_or_tag)

@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from resqui.core import Context
+from resqui.core import CheckResult, Context
 from resqui.plugins.gitleaks import Gitleaks
 from resqui.plugins.howfairis import HowFairIs
 from resqui.plugins.rsfc import RSFC
@@ -371,9 +371,9 @@ class TestHowFairIsIndicatorMappings(unittest.TestCase):
 
 
 class TestRSFCIndicatorMappings(unittest.TestCase):
-    def _plugin_with_report(self, report):
+    def _plugin_with_report(self, report, context=None):
         plugin = RSFC.__new__(RSFC)
-        plugin.context = Context()
+        plugin.context = context if context is not None else Context()
         plugin.execute = lambda _url, _branch: report
         return plugin
 
@@ -428,6 +428,45 @@ class TestRSFCIndicatorMappings(unittest.TestCase):
             self.assertEqual(result.status_id, expected["status"]["@id"])
             self.assertEqual(result.output, expected["output"])
             self.assertEqual(result.evidence, expected["evidence"])
+
+    def test_persistent_and_unique_identifier_returns_a_check_result(self):
+        report = {
+            "RSFC-01-1": self._create_check_rsfc_dict("true", "zenodo DOI evidence")
+        }
+        plugin = self._plugin_with_report(report)
+
+        result = plugin.persistent_and_unique_identifier(
+            "https://github.com/example/repo", "main"
+        )
+
+        self.assertIsInstance(result, CheckResult)
+        self.assertTrue(result)
+        self.assertEqual(result.output, "true")
+        self.assertEqual(result.evidence, "zenodo DOI evidence")
+
+    def test_persistent_and_unique_identifier_is_skipped_in_local_mode(self):
+        plugin = self._plugin_with_report(
+            {}, context=Context(local_path="/tmp/project")
+        )
+
+        result = plugin.persistent_and_unique_identifier("/tmp/project", "local")
+
+        self.assertIsInstance(result, CheckResult)
+        self.assertFalse(result)
+        self.assertEqual(result.output, "missing")
+        self.assertIn("RSFC-01-1", result.evidence)
+
+    def test_persistent_and_unique_identifier_reports_a_missing_check(self):
+        plugin = self._plugin_with_report({})
+
+        result = plugin.persistent_and_unique_identifier(
+            "https://github.com/example/repo", "main"
+        )
+
+        self.assertIsInstance(result, CheckResult)
+        self.assertFalse(result)
+        self.assertEqual(result.output, "missing")
+        self.assertIn("RSFC-01-1", result.evidence)
 
 
 class TestRsmetacheckIndicatorMappings(unittest.TestCase):
