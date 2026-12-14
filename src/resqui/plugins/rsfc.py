@@ -19,7 +19,7 @@ class RSFC(IndicatorPlugin):
 
     name = "RSFC"
     id = "https://w3id.org/everse/tools/rsfc"
-    version = "0.2.0"
+    version = "0.2.3"
     image_url = f"docker.io/amonterodx/rsfc:{version}"
     indicators = [
         "persistent_and_unique_identifier",
